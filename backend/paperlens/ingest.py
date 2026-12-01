@@ -14,11 +14,24 @@ def ingest_file(store, path: Path) -> str:
     return pp.paper_id
 
 
+def _ignored(folder: Path) -> list[str]:
+    """Glob patterns from <papers dir>/.paperlensignore, one per line (# comments)."""
+    f = folder / ".paperlensignore"
+    if not f.is_file():
+        return []
+    return [l.strip() for l in f.read_text().splitlines() if l.strip() and not l.startswith("#")]
+
+
 def ingest_folder(store, folder: Path) -> int:
     """Parse every PDF not yet in the store (matched by content hash). Returns count added."""
+    folder = Path(folder).expanduser()
     known = {p["id"]: p["path"] for p in store.papers()}
+    skip = _ignored(folder)
     n = 0
-    for f in sorted(Path(folder).expanduser().rglob("*.pdf")):
+    for f in sorted(folder.rglob("*.pdf")):
+        rel = f.relative_to(folder)
+        if any(rel.match(g) or f.name == g for g in skip) or "paperlens-app" in rel.parts:
+            continue
         try:
             pid = paper_id_for(f)
             if pid in known:
